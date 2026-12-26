@@ -25,7 +25,7 @@ schema/         JSON Schema of a record (the stored public document), also used 
 Flow: the author fills in the form (`/register`, bot check by Cloudflare Turnstile) and the Worker validates it, stores it as
 *pending*, and emails a confirmation link. Opening the link and pressing the button creates the record and assigns an ID
 (`ATI-YYYY-NNNNNN-XXXX`: a sequence number plus a random suffix), and shows a private management link for correcting or
-withdrawing it. Records are public one at a time at `/r/<id>`; they are found by ID, ISBN or a short title/author search.
+withdrawing it. Records are public one at a time at `/r/<id>`; they are found by ID, ISBN or a short title/author search (five results at a time, "Show next 5", at most 50 per search).
 There is no bulk listing, and per-visitor daily limits (hashed, never raw IPs) slow down automated copying.
 Emails are held privately. The registry can later publish everything as open data (the Terms allow it).
 

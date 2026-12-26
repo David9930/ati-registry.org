@@ -81,16 +81,16 @@ export function findSameWork(db, emailHash, workKey, isbn, exceptId = "") {
 export const recordsByEmailHash = (db, emailHash) =>
   db.prepare("SELECT id, status FROM records WHERE email_hash = ? AND status != 'removed' ORDER BY id LIMIT 50").bind(emailHash).all().then((r) => r.results);
 
-export function lookupIsbn(db, isbn, limit) {
-  return db.prepare(`SELECT * FROM records WHERE isbn = ? AND status IN ('active', 'disputed', 'withdrawn') ORDER BY registered DESC, id LIMIT ?`)
-    .bind(isbn, limit).all().then((r) => r.results);
+export function lookupIsbn(db, isbn, limit, offset = 0) {
+  return db.prepare(`SELECT * FROM records WHERE isbn = ? AND status IN ('active', 'disputed', 'withdrawn') ORDER BY registered DESC, id LIMIT ? OFFSET ?`)
+    .bind(isbn, limit, offset).all().then((r) => r.results);
 }
 
 // instr() rather than LIKE: D1 refuses LIKE patterns over 50 bytes, and instr needs no wildcard escaping.
-export function searchWords(db, words, limit) {
+export function searchWords(db, words, limit, offset = 0) {
   const like = words.map(() => "instr(search_key, ?) > 0").join(" AND ");
-  return db.prepare(`SELECT * FROM records WHERE status IN ('active', 'disputed', 'withdrawn') AND ${like} ORDER BY registered DESC, id LIMIT ?`)
-    .bind(...words, limit).all().then((r) => r.results);
+  return db.prepare(`SELECT * FROM records WHERE status IN ('active', 'disputed', 'withdrawn') AND ${like} ORDER BY registered DESC, id LIMIT ? OFFSET ?`)
+    .bind(...words, limit, offset).all().then((r) => r.results);
 }
 
 // ---- reports --------------------------------------------------------------------------------------------------
