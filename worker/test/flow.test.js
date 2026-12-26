@@ -262,6 +262,22 @@ test("a title search shows at most five records and nothing in bulk is served", 
   }
 });
 
+test("title search pages through results five at a time, within the daily lookup limit", async () => {
+  const s = site({ MAX_REG_PER_IP_DAY: "99", MAX_EMAILS_PER_ADDR_DAY: "99", MAX_REG_TOTAL_DAY: "99", MAX_LOOKUPS_PER_IP_DAY: "5" });
+  for (let i = 0; i < 12; i++) await s.register({ title: "Paged Title " + String(i).padStart(2, "0"), isbn: "" });
+  const ids = (html) => html.match(/ATI-\d{4}-\d{6}-[A-Z0-9]{4}/g) || [];
+  const one = (await s.get("/lookup?q=paged+title")).text, two = (await s.get("/lookup?q=paged+title&p=2")).text, three = (await s.get("/lookup?q=paged+title&p=3")).text;
+  const a = new Set(ids(one)), b = new Set(ids(two)), z = new Set(ids(three));
+  assert.deepEqual([a.size, b.size, z.size], [5, 5, 2]);
+  assert.equal(new Set([...a, ...b, ...z]).size, 12, "no record repeats or is skipped");
+  assert.match(one, /Show next 5/); assert.match(one, /p=2/); assert.ok(!/Previous 5/.test(one));
+  assert.match(two, /Show next 5/); assert.match(two, /Previous 5/);
+  assert.ok(!/Show next 5/.test(three)); assert.match(three, /Previous 5/); assert.match(three, /the last ones/);
+  assert.match((await s.get("/lookup?q=paged+title&p=abc")).text, /first 5 matches/, "a bad page number means page 1");
+  assert.match((await s.get("/lookup?q=paged+title&p=999")).text, /No more matches/, "the page number is capped, never a bulk dump");
+  assert.equal((await s.get("/lookup?q=paged+title&p=2")).status, 429, "every page counts as a lookup");
+});
+
 test("missing and malformed record IDs are not found", async () => {
   const s = site();
   for (const p of ["/r/nope", "/r/ATI-2026-000001", "/r/ATI-2026-000001-ZZZZ", "/r/%E0%A4%A", "/r/ATI-2026-000001-ILOU"]) {

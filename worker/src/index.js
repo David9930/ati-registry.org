@@ -297,18 +297,34 @@ async function lookup(c) {
   const upper = q.toUpperCase();
   if (ID_RE.test(upper)) return new Response(null, { status: 302, headers: { location: `/r/${upper}`, "cache-control": "no-store" } });
 
+  // Results come five at a time. Every "next 5" request is a lookup of its own, so it counts against the per-visitor daily limit,
+  // and one search never goes past MAX_PAGES pages (50 records): there is still no way to list the registry in bulk.
+  const PAGE = 5, MAX_PAGES = 10;
+  const pn = Math.min(MAX_PAGES, Math.max(1, parseInt(c.url.searchParams.get("p") || "1", 10) || 1)), offset = (pn - 1) * PAGE;
   let rows = [], note = "";
   const isbn = normalizeIsbn(q);
-  if (isbn) rows = await dbx.lookupIsbn(env.DB, isbn, 5);
+  if (isbn) rows = await dbx.lookupIsbn(env.DB, isbn, PAGE + 1, offset);
   else {
     const words = wordsKey(q).split(" ").filter(Boolean).slice(0, 6);
     if (words.join("").length < 4) note = "Type at least four characters of the title or author, or an ID or ISBN.";
     else if (!(await allow(c, "search:all", 1, intVar(env, "MAX_SEARCHES_TOTAL_DAY", 3000)))) return unavailable(c);
-    else rows = await dbx.searchWords(env.DB, words, 5);
+    else rows = await dbx.searchWords(env.DB, words, PAGE + 1, offset);
   }
+  const more = rows.length > PAGE;
+  rows = rows.slice(0, PAGE);
+  const href = (n) => `/lookup?q=${encodeURIComponent(q)}${n > 1 ? `&amp;p=${n}` : ""}`;
+  const first = offset + 1, last = offset + rows.length;
+  let summary;
+  if (!rows.length) summary = "";
+  else if (!more) summary = pn === 1 ? `${rows.length} match${rows.length === 1 ? "" : "es"}.` : `Matches ${first} to ${last}, the last ones.`;
+  else if (pn === 1) summary = "Showing the first 5 matches. Use &ldquo;Show next 5&rdquo;, or add more of the title or the author&rsquo;s name to narrow them.";
+  else if (pn < MAX_PAGES) summary = `Showing matches ${first} to ${last}.`;
+  else summary = `Showing matches ${first} to ${last}. That is as far as one search goes: add more of the title or the author&rsquo;s name to narrow them.`;
+  const pager = rows.length && (pn > 1 || (more && pn < MAX_PAGES))
+    ? `<p class="pager">${pn > 1 ? `<a href="${href(pn - 1)}">Previous 5</a>` : ""}${pn > 1 && more && pn < MAX_PAGES ? " &middot; " : ""}${more && pn < MAX_PAGES ? `<a class="btn" href="${href(pn + 1)}">Show next 5</a>` : ""}</p>` : "";
   const results = rows.length
-    ? `<p class="muted">${rows.length === 5 ? "Showing the first 5 matches. Add more of the title or the author&rsquo;s name to narrow them." : `${rows.length} match${rows.length === 1 ? "" : "es"}.`}</p>${resultsList(app, rows, dbx.recordFromRow)}`
-    : `<p>${note ? esc(note) : "No matching record. Check the spelling, or try the ISBN or the ID printed in the book."}</p>`;
+    ? `<p class="muted">${summary}</p>${resultsList(app, rows, dbx.recordFromRow)}${pager}`
+    : `<p>${note ? esc(note) : pn > 1 ? `No more matches. <a href="${href(1)}">Back to the first results</a>.` : "No matching record. Check the spelling, or try the ISBN or the ID printed in the book."}</p>`;
   return page(env, { title: "Find a record", noindex: true, content: `<article class="prose"><p class="eyebrow">Public records</p><h1>Find a record</h1>${lookupForm(q)}${results}</article>` });
 }
 
